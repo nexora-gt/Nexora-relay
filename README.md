@@ -1,5 +1,8 @@
 # Nexora Relay
 
+**Together, Independently.** — THE OPEN FORGE.
+Independent instances. Connected developers. Open collaboration.
+
 A lightweight relay server for federated **Nexora** instances. Instances establish an outbound long-poll connection to the relay and exchange ordinary signed NP/1 HTTP requests through a tunnel, so instances behind NAT, firewalls, or without public inbound ports can still federate.
 
 - **Transport only** — the relay forwards the original HTTP method, path, headers, and body. NP/1 instance signatures, actor signatures, replay protection, and local authorization are still verified by the receiving Nexora instance.
