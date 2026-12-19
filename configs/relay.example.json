@@ -1,0 +1,15 @@
+{
+  "listen_addr": "127.0.0.1:19090",
+  "external_url": "http://localhost:19090",
+  "data_dir": "data",
+  "registration_token": "",
+  "long_poll_seconds": 25,
+  "request_timeout_seconds": 20,
+  "request_ttl_seconds": 120,
+  "max_body_bytes": 33554432,
+  "max_response_bytes": 33554432,
+  "max_pending_requests": 10000,
+  "max_connect_bytes": 16777216,
+  "trusted_proxies": ["127.0.0.1/32", "::1/128"],
+  "admin_token": ""
+}

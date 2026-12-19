@@ -1,0 +1,27 @@
+# Cloudflare Tunnel ingress for a Nexora relay server.
+#
+# Prerequisites:
+#   1. cloudflared tunnel login
+#   2. cloudflared tunnel create nexora-relay
+#   3. cloudflared tunnel route dns nexora-relay relay.example
+#   4. Set the relay's external_url to https://relay.example and
+#      listen_addr to 127.0.0.1:19090 (or 0.0.0.0:19090 in a container).
+#
+# Run with: cloudflared tunnel --config cloudflared.yml run nexora-relay
+#
+# The relay uses JSON long-polling (25s default, capped at 60s), so it stays
+# well under Cloudflare's roughly 100-second proxy timeout and needs no
+# WebSocket support. Cloudflare terminates TLS at the edge; instances connect
+# to https://relay.example and register with origin https://<instance-host>.
+
+tunnel: <TUNNEL-UUID>
+credentials-file: /etc/cloudflared/<TUNNEL-UUID>.json
+
+ingress:
+  - hostname: relay.example
+    service: http://127.0.0.1:19090
+    originRequest:
+      connectTimeout: 30s
+      tcpKeepAlive: 30s
+      keepAliveConnections: 100
+  - service: http_status:404

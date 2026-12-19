@@ -1,0 +1,9 @@
+.git
+.gitignore
+data
+var
+bin
+*.exe
+*.test
+.env
+*.local

@@ -1,0 +1,18 @@
+services:
+  relay:
+    build: .
+    environment:
+      NEXORA_RELAY_LISTEN_ADDR: 0.0.0.0:19090
+      NEXORA_RELAY_EXTERNAL_URL: ${NEXORA_RELAY_EXTERNAL_URL:-http://localhost:19090}
+      NEXORA_RELAY_DATA_DIR: /var/lib/nexora-relay
+      NEXORA_RELAY_REGISTRATION_TOKEN: ${NEXORA_RELAY_REGISTRATION_TOKEN:-}
+      NEXORA_RELAY_ADMIN_TOKEN: ${NEXORA_RELAY_ADMIN_TOKEN:-}
+      NEXORA_RELAY_TRUSTED_PROXIES: ${NEXORA_RELAY_TRUSTED_PROXIES:-127.0.0.1/32,::1/128}
+    ports:
+      - "${NEXORA_RELAY_PORT:-19090}:19090"
+    volumes:
+      - relay-data:/var/lib/nexora-relay
+    restart: unless-stopped
+
+volumes:
+  relay-data:
