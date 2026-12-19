@@ -2,6 +2,7 @@ package relayserver
 
 import (
 	"crypto/subtle"
+	"errors"
 	"io"
 	"net/http"
 	"runtime"
@@ -53,6 +54,24 @@ func (s *Server) adminAuthorized(r *http.Request) bool {
 	return subtle.ConstantTimeCompare([]byte(token), []byte(s.cfg.AdminToken)) == 1
 }
 
+func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
+	if strings.TrimSpace(s.cfg.AdminToken) == "" {
+		writeRelayError(w, http.StatusServiceUnavailable, "admin_not_configured", "relay admin_token is not configured")
+		return false
+	}
+	if !s.adminAuthorized(r) {
+		writeRelayError(w, http.StatusUnauthorized, "unauthorized", "valid relay admin token required")
+		return false
+	}
+	return true
+}
+
+func (s *Server) dropPresence(origin string) {
+	s.statsMu.Lock()
+	delete(s.lastSeen, origin)
+	s.statsMu.Unlock()
+}
+
 func (s *Server) handleAdminPage(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/admin" && r.URL.Path != "/admin/" {
 		writeRelayError(w, http.StatusNotFound, "not_found", "endpoint not found")
@@ -66,12 +85,7 @@ func (s *Server) handleAdminPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
-	if strings.TrimSpace(s.cfg.AdminToken) == "" {
-		writeRelayError(w, http.StatusServiceUnavailable, "admin_not_configured", "relay admin_token is not configured")
-		return
-	}
-	if !s.adminAuthorized(r) {
-		writeRelayError(w, http.StatusUnauthorized, "unauthorized", "valid relay admin token required")
+	if !s.requireAdmin(w, r) {
 		return
 	}
 	now := time.Now().UTC()
@@ -130,12 +144,15 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 			"createdAt": inst.CreatedAt,
 			"pending":   pendingByTarget[inst.Origin],
 			"online":    false,
+			"disabled":  inst.Disabled,
 		}
-		if presence, ok := seenCopy[inst.Origin]; ok {
-			entry["lastSeenAt"] = presence.seen
-			entry["online"] = now.Sub(presence.seen) < 60*time.Second
-			if presence.ip != "" {
-				entry["lastClientIp"] = presence.ip
+		if !inst.Disabled {
+			if presence, ok := seenCopy[inst.Origin]; ok {
+				entry["lastSeenAt"] = presence.seen
+				entry["online"] = now.Sub(presence.seen) < 60*time.Second
+				if presence.ip != "" {
+					entry["lastClientIp"] = presence.ip
+				}
 			}
 		}
 		instanceList = append(instanceList, entry)
@@ -169,7 +186,76 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 			"rxBytesPerSec": rxRate,
 			"txBytesPerSec": txRate,
 		},
+		"tunnel": map[string]any{
+			"requestsTotal":     s.tunnelRequestsTotal.Load(),
+			"requestsProxied":   s.tunnelRequestsProxied.Load(),
+			"requestsTimedOut":  s.tunnelRequestsTimedOut.Load(),
+			"responsesReceived": s.tunnelResponsesTotal.Load(),
+		},
 	})
+}
+
+func adminInstanceEntry(inst *Instance) map[string]any {
+	return map[string]any{
+		"id":        inst.ID,
+		"origin":    inst.Origin,
+		"name":      inst.Name,
+		"disabled":  inst.Disabled,
+		"createdAt": inst.CreatedAt,
+		"pending":   0,
+		"online":    false,
+	}
+}
+
+func (s *Server) handleAdminUpdateInstance(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r) {
+		return
+	}
+	var input struct {
+		Disabled *bool `json:"disabled"`
+	}
+	if err := decodeLimitedJSON(r, &input, 4096); err != nil {
+		writeRelayError(w, http.StatusBadRequest, "invalid_json", "invalid request body")
+		return
+	}
+	if input.Disabled == nil {
+		writeRelayError(w, http.StatusUnprocessableEntity, "validation_error", "disabled field is required")
+		return
+	}
+	inst, err := s.store.SetDisabled(r.PathValue("id"), *input.Disabled)
+	if errors.Is(err, ErrNotFound) {
+		writeRelayError(w, http.StatusNotFound, "instance_not_found", "instance not found")
+		return
+	}
+	if err != nil {
+		s.logger.Error("update relay instance", "instance", r.PathValue("id"), "error", err)
+		writeRelayError(w, http.StatusInternalServerError, "internal_error", "could not update instance")
+		return
+	}
+	if *input.Disabled {
+		s.clearTargetQueue(inst.Origin)
+		s.dropPresence(inst.Origin)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"instance": adminInstanceEntry(inst)})
+}
+
+func (s *Server) handleAdminDeleteInstance(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r) {
+		return
+	}
+	inst, err := s.store.Delete(r.PathValue("id"))
+	if errors.Is(err, ErrNotFound) {
+		writeRelayError(w, http.StatusNotFound, "instance_not_found", "instance not found")
+		return
+	}
+	if err != nil {
+		s.logger.Error("delete relay instance", "instance", r.PathValue("id"), "error", err)
+		writeRelayError(w, http.StatusInternalServerError, "internal_error", "could not delete instance")
+		return
+	}
+	s.clearTargetQueue(inst.Origin)
+	s.dropPresence(inst.Origin)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 const adminPageHTML = `<!doctype html>
@@ -203,6 +289,9 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .82rem; color:
 input { width:100%; padding:.65rem .75rem; border-radius:9px; border:1px solid var(--border); background:var(--surface2); color:var(--text); font-size:.95rem; }
 button { padding:.65rem 1rem; border-radius:9px; border:0; background:var(--accent); color:#04201d; font-weight:700; cursor:pointer; margin-top:.7rem; }
 button:disabled { opacity:.6; cursor:default; }
+.small-btn { margin: 0 .3rem .25rem 0; padding: .25rem .5rem; font-size: .72rem; border-radius: 6px; background: var(--surface2); color: var(--text); border: 1px solid var(--border); font-weight: 600; }
+.small-btn:hover { border-color: var(--accent); color: var(--accent); }
+.small-btn.danger:hover { border-color: var(--danger); color: var(--danger); }
 .error { color: var(--danger); margin-top:.6rem; font-size:.85rem; min-height: 1.2em; }
 .hidden { display:none !important; }
 </style>
@@ -249,12 +338,17 @@ button:disabled { opacity:.6; cursor:default; }
         <div class="value" id="instVal">—</div>
         <div class="sub" id="instSub">—</div>
       </div>
+      <div class="card">
+        <div class="label">Tunnel requests</div>
+        <div class="value" id="reqVal">—</div>
+        <div class="sub" id="reqSub">—</div>
+      </div>
     </div>
     <div class="card">
       <div class="label" style="margin-bottom:.6rem">Participating Nexora servers</div>
       <div style="overflow-x:auto">
         <table>
-          <thead><tr><th>Status</th><th>Origin</th><th>Name</th><th>Pending</th><th>Last IP</th><th>Last seen</th><th>Registered</th></tr></thead>
+          <thead><tr><th>Status</th><th>Origin</th><th>Name</th><th>Pending</th><th>Last IP</th><th>Last seen</th><th>Registered</th><th>Actions</th></tr></thead>
           <tbody id="instancesBody"></tbody>
         </table>
       </div>
@@ -319,19 +413,61 @@ button:disabled { opacity:.6; cursor:default; }
     document.getElementById('txSub').textContent = fmtBytes(net.txBytesPerSec) + '/s sent';
     document.getElementById('instVal').textContent = data.instanceCount + ' servers';
     document.getElementById('instSub').textContent = data.pending + ' pending tunnel requests';
+    var tunnel = data.tunnel || {};
+    document.getElementById('reqVal').textContent = String(tunnel.requestsTotal || 0);
+    document.getElementById('reqSub').textContent = String(tunnel.requestsProxied || 0) + ' proxied · ' + String(tunnel.requestsTimedOut || 0) + ' timed out · ' + String(tunnel.responsesReceived || 0) + ' responses';
     var body = document.getElementById('instancesBody');
     clear(body);
     (data.instances || []).forEach(function (inst) {
       var tr = document.createElement('tr');
-      tr.appendChild(cell(inst.online ? '● online' : '○ offline', inst.online ? 'online' : 'offline'));
+      if (inst.disabled) {
+        tr.appendChild(cell('⏸ disabled', 'offline'));
+      } else {
+        tr.appendChild(cell(inst.online ? '● online' : '○ offline', inst.online ? 'online' : 'offline'));
+      }
       var originTd = document.createElement('td'); var code = document.createElement('code'); code.textContent = inst.origin; originTd.appendChild(code); tr.appendChild(originTd);
       tr.appendChild(cell(inst.name || '—'));
       tr.appendChild(cell(String(inst.pending || 0)));
       tr.appendChild(cell(inst.lastClientIp || '—'));
       tr.appendChild(cell(inst.lastSeenAt ? timeAgo(inst.lastSeenAt) : 'never'));
       tr.appendChild(cell(new Date(inst.createdAt).toLocaleString()));
+      var actionsTd = document.createElement('td');
+      var toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button'; toggleBtn.className = 'small-btn';
+      toggleBtn.textContent = inst.disabled ? 'Enable' : 'Disable';
+      toggleBtn.addEventListener('click', function () { updateInstance(inst.id, !inst.disabled); });
+      actionsTd.appendChild(toggleBtn);
+      var removeBtn = document.createElement('button');
+      removeBtn.type = 'button'; removeBtn.className = 'small-btn danger';
+      removeBtn.textContent = 'Remove';
+      removeBtn.addEventListener('click', function () { removeInstance(inst.id, inst.origin); });
+      actionsTd.appendChild(removeBtn);
+      tr.appendChild(actionsTd);
       body.appendChild(tr);
     });
+  }
+  async function adminAction(path, options) {
+    var token = sessionStorage.getItem(tokenKey) || '';
+    var resp = await fetch(path, Object.assign({}, options, { headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' } }));
+    if (resp.status === 401) { sessionStorage.removeItem(tokenKey); showLogin(); return false; }
+    if (!resp.ok) {
+      var message = 'HTTP ' + resp.status;
+      try { var data = await resp.json(); if (data && data.error && data.error.message) message = data.error.message; } catch (e) {}
+      document.getElementById('loginError').textContent = 'Action failed: ' + message;
+      return false;
+    }
+    return true;
+  }
+  async function updateInstance(id, disabled) {
+    if (await adminAction('/relay/v1/admin/instances/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify({ disabled: disabled }) })) {
+      refresh();
+    }
+  }
+  async function removeInstance(id, origin) {
+    if (!confirm('Remove ' + origin + ' from this relay? Its token will stop working.')) return;
+    if (await adminAction('/relay/v1/admin/instances/' + encodeURIComponent(id), { method: 'DELETE' })) {
+      refresh();
+    }
   }
   async function refresh() {
     var token = sessionStorage.getItem(tokenKey) || '';

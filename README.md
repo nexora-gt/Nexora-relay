@@ -107,6 +107,9 @@ All endpoints are JSON over HTTP/HTTPS. Instance endpoints require `Authorizatio
 | `POST` | `/relay/v1/tunnel/request` | sender instance token | Forward an HTTP request to a registered target origin and wait for its response |
 | `POST` | `/relay/v1/connect` | target instance token | Long-poll for requests addressed to this instance |
 | `POST` | `/relay/v1/tunnel/response` | target instance token | Send the captured HTTP response for a delivered request |
+| `GET` | `/relay/v1/admin/overview` | admin token | Relay telemetry, tunnel counters, and instance list |
+| `PATCH` | `/relay/v1/admin/instances/{id}` | admin token | Enable or disable a registered instance |
+| `DELETE` | `/relay/v1/admin/instances/{id}` | admin token | Remove a registered instance and revoke its token |
 
 ### Registration
 
@@ -187,8 +190,11 @@ The waiting sender receives the target's original status, headers, and body with
   - CPU: system load %, relay process CPU %, core count, goroutines (Windows via `GetSystemTimes`/`GetProcessTimes`; Linux via `/proc/stat` and `/proc/self/stat`)
   - RAM: system total/used/percent (Windows `GlobalMemoryStatusEx`; Linux `/proc/meminfo`) plus Go heap/sys bytes
   - Network: cumulative HTTP receive/send bytes and per-second rates computed from consecutive overview samples
-  - Instances: each registered server's origin, name, online status (seen in last 60s), pending request count, last client IP, last seen, and registration time
+  - Tunnel stats: total queued requests, proxied responses, timeouts, and target responses received
+  - Instances: each registered server's origin, name, online status (seen in last 60s; disabled instances show as disabled/offline), pending request count, last client IP, last seen, registration time, and disabled state
   - Relay totals: pending tunnel requests and registered server count
+- `PATCH /relay/v1/admin/instances/{id}` with `{"disabled":true|false}` suspends or re-enables an instance. A disabled instance's token is rejected with `403 instance_disabled`, it cannot be targeted (`403 target_disabled`), and queued requests for it are dropped.
+- `DELETE /relay/v1/admin/instances/{id}` removes an instance from the registry and invalidates its token immediately. The admin page provides Enable/Disable and Remove buttons per server.
 - Without `admin_token` configured, admin endpoints return `503 admin_not_configured`; with a missing/invalid token they return `401`.
 
 ### Security model

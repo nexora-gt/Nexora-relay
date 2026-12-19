@@ -87,6 +87,11 @@ type Server struct {
 	lastRx         int64
 	lastTx         int64
 	trustedProxies []*net.IPNet
+
+	tunnelRequestsTotal    atomic.Int64
+	tunnelRequestsProxied  atomic.Int64
+	tunnelRequestsTimedOut atomic.Int64
+	tunnelResponsesTotal   atomic.Int64
 }
 
 // New constructs a relay server and loads its instance registry.
@@ -147,6 +152,8 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /admin", s.handleAdminPage)
 	s.mux.HandleFunc("GET /admin/", s.handleAdminPage)
 	s.mux.HandleFunc("GET /relay/v1/admin/overview", s.handleAdminOverview)
+	s.mux.HandleFunc("PATCH /relay/v1/admin/instances/{id}", s.handleAdminUpdateInstance)
+	s.mux.HandleFunc("DELETE /relay/v1/admin/instances/{id}", s.handleAdminDeleteInstance)
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -227,6 +234,10 @@ func (s *Server) requireInstance(w http.ResponseWriter, r *http.Request) (*Insta
 	inst, ok := s.authenticate(r)
 	if !ok {
 		writeRelayError(w, http.StatusUnauthorized, "unauthorized", "valid relay instance token required")
+		return nil, false
+	}
+	if inst.Disabled {
+		writeRelayError(w, http.StatusForbidden, "instance_disabled", "this instance is disabled on the relay")
 		return nil, false
 	}
 	s.touchInstance(inst.Origin, clientIP(r))
@@ -358,8 +369,13 @@ func (s *Server) handleTunnelRequest(w http.ResponseWriter, r *http.Request) {
 		writeRelayError(w, http.StatusUnprocessableEntity, "self_target", "an instance cannot tunnel requests to itself")
 		return
 	}
-	if _, exists := s.store.GetByOrigin(target); !exists {
+	targetInst, exists := s.store.GetByOrigin(target)
+	if !exists {
 		writeRelayError(w, http.StatusNotFound, "target_not_registered", "target instance is not registered with this relay")
+		return
+	}
+	if targetInst.Disabled {
+		writeRelayError(w, http.StatusForbidden, "target_disabled", "target instance is disabled on this relay")
 		return
 	}
 	method := strings.ToUpper(strings.TrimSpace(input.Method))
@@ -409,6 +425,7 @@ func (s *Server) handleTunnelRequest(w http.ResponseWriter, r *http.Request) {
 	s.queues[target] = append(s.queues[target], req.ID)
 	s.notifyLocked(target)
 	s.mu.Unlock()
+	s.tunnelRequestsTotal.Add(1)
 
 	timer := time.NewTimer(time.Duration(timeout) * time.Millisecond)
 	defer timer.Stop()
@@ -419,6 +436,7 @@ func (s *Server) handleTunnelRequest(w http.ResponseWriter, r *http.Request) {
 			writeRelayError(w, http.StatusBadGateway, "internal_error", "missing target response")
 			return
 		}
+		s.tunnelRequestsProxied.Add(1)
 		writeProxiedResponse(w, req.Method, resp)
 	case <-timer.C:
 		s.mu.Lock()
@@ -426,6 +444,7 @@ func (s *Server) handleTunnelRequest(w http.ResponseWriter, r *http.Request) {
 			resp := req.Response
 			s.mu.Unlock()
 			if resp != nil {
+				s.tunnelRequestsProxied.Add(1)
 				writeProxiedResponse(w, req.Method, resp)
 				return
 			}
@@ -436,6 +455,7 @@ func (s *Server) handleTunnelRequest(w http.ResponseWriter, r *http.Request) {
 		if r.Context().Err() != nil {
 			return
 		}
+		s.tunnelRequestsTimedOut.Add(1)
 		writeRelayError(w, http.StatusGatewayTimeout, "target_timeout", "target instance did not respond before the relay timeout")
 	case <-r.Context().Done():
 		s.removeRequest(req.ID)
@@ -556,6 +576,7 @@ func (s *Server) handleTunnelResponse(w http.ResponseWriter, r *http.Request) {
 	delete(s.requests, req.ID)
 	close(req.Done)
 	s.mu.Unlock()
+	s.tunnelResponsesTotal.Add(1)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -618,6 +639,17 @@ func (s *Server) removeRequest(id string) {
 	s.mu.Lock()
 	delete(s.requests, id)
 	s.mu.Unlock()
+}
+
+// clearTargetQueue drops queued requests for an instance that was disabled or
+// removed. In-flight senders will time out cleanly without receiving data.
+func (s *Server) clearTargetQueue(origin string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, id := range s.queues[origin] {
+		delete(s.requests, id)
+	}
+	delete(s.queues, origin)
 }
 
 func sanitizeHeaders(in map[string][]string) http.Header {

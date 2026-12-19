@@ -28,6 +28,7 @@ type Instance struct {
 	Origin    string    `json:"origin"`
 	Name      string    `json:"name"`
 	TokenHash string    `json:"token_hash"`
+	Disabled  bool      `json:"disabled,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -174,6 +175,68 @@ func (s *Store) Count() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return len(s.byOrigin)
+}
+
+// GetByID returns a registered instance by its stable ID.
+func (s *Store) GetByID(id string) (*Instance, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, inst := range s.byOrigin {
+		if inst.ID == id {
+			copied := *inst
+			return &copied, true
+		}
+	}
+	return nil, false
+}
+
+// SetDisabled enables or suspends an instance without revoking its token.
+func (s *Store) SetDisabled(id string, disabled bool) (*Instance, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var target *Instance
+	for _, inst := range s.byOrigin {
+		if inst.ID == id {
+			target = inst
+			break
+		}
+	}
+	if target == nil {
+		return nil, ErrNotFound
+	}
+	old := target.Disabled
+	target.Disabled = disabled
+	if err := s.persistLocked(); err != nil {
+		target.Disabled = old
+		return nil, err
+	}
+	copied := *target
+	return &copied, nil
+}
+
+// Delete removes an instance and invalidates its token immediately.
+func (s *Store) Delete(id string) (*Instance, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var target *Instance
+	for _, inst := range s.byOrigin {
+		if inst.ID == id {
+			target = inst
+			break
+		}
+	}
+	if target == nil {
+		return nil, ErrNotFound
+	}
+	delete(s.byOrigin, target.Origin)
+	delete(s.byHash, target.TokenHash)
+	if err := s.persistLocked(); err != nil {
+		s.byOrigin[target.Origin] = target
+		s.byHash[target.TokenHash] = target
+		return nil, err
+	}
+	copied := *target
+	return &copied, nil
 }
 
 // NormalizeOrigin validates and canonicalizes an instance origin
