@@ -259,7 +259,7 @@ func (s *Server) handleAdminDeleteInstance(w http.ResponseWriter, r *http.Reques
 }
 
 const adminPageHTML = `<!doctype html>
-<html lang="en">
+<html lang="ja">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -267,7 +267,7 @@ const adminPageHTML = `<!doctype html>
 <style>
 :root { color-scheme: dark; --bg:#080d1a; --surface:#111a2e; --surface2:#17233d; --text:#edf2fb; --muted:#8f9db8; --border:#22304e; --accent:#2dd4bf; --danger:#f97066; --ok:#6ce9a6; }
 * { box-sizing: border-box; }
-body { margin:0; font-family: ui-sans-serif, system-ui, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+body { margin:0; font-family: ui-sans-serif, system-ui, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif; background:var(--bg); color:var(--text); }
 header { border-bottom:1px solid var(--border); padding: 1rem 1.5rem; display:flex; justify-content:space-between; align-items:center; gap:1rem; }
 h1 { margin:0; font-size:1.15rem; letter-spacing: .01em; }
 main { padding: 1.25rem 1.5rem 2rem; max-width: 1280px; margin: 0 auto; }
@@ -292,63 +292,65 @@ button:disabled { opacity:.6; cursor:default; }
 .small-btn { margin: 0 .3rem .25rem 0; padding: .25rem .5rem; font-size: .72rem; border-radius: 6px; background: var(--surface2); color: var(--text); border: 1px solid var(--border); font-weight: 600; }
 .small-btn:hover { border-color: var(--accent); color: var(--accent); }
 .small-btn.danger:hover { border-color: var(--danger); color: var(--danger); }
+.lang-btn { margin-top: 0; }
+.toolbar { display:flex; align-items:center; gap:.6rem; }
 .error { color: var(--danger); margin-top:.6rem; font-size:.85rem; min-height: 1.2em; }
 .hidden { display:none !important; }
 </style>
 </head>
 <body>
 <header>
-  <div><h1>Nexora Relay Admin</h1><div class="sub" id="relayMeta">Not connected</div></div>
-  <div class="sub" id="updated">—</div>
+  <div><h1 data-i18n="title">Nexora Relay Admin</h1><div class="sub" id="relayMeta" data-i18n="metaDisconnected">Not connected</div></div>
+  <div class="toolbar"><div class="sub" id="updated">—</div><button id="langBtn" class="small-btn lang-btn" type="button">EN</button></div>
 </header>
 <main>
   <section id="login" class="card">
-    <div class="label">Admin token</div>
-    <div class="sub">Enter the relay's <code>admin_token</code> to open the management dashboard.</div>
-    <input id="tokenInput" type="password" placeholder="Admin token" autocomplete="off" />
-    <button id="loginBtn" type="button">Open dashboard</button>
+    <div class="label" data-i18n="loginLabel">Admin token</div>
+    <div class="sub" data-i18n="loginHelp">Enter the relay's admin_token to open the management dashboard.</div>
+    <input id="tokenInput" type="password" placeholder="Admin token" autocomplete="off" data-i18n-placeholder="tokenPlaceholder" />
+    <button id="loginBtn" type="button" data-i18n="openDashboard">Open dashboard</button>
     <div class="error" id="loginError"></div>
   </section>
   <div id="dashboard" class="hidden">
     <div class="grid">
       <div class="card">
-        <div class="label">CPU load</div>
+        <div class="label" data-i18n="cpuLoad">CPU load</div>
         <div class="value" id="cpuVal">—</div>
         <div class="bar"><div id="cpuBar"></div></div>
         <div class="sub" id="cpuSub">—</div>
       </div>
       <div class="card">
-        <div class="label">RAM load</div>
+        <div class="label" data-i18n="ramLoad">RAM load</div>
         <div class="value" id="ramVal">—</div>
         <div class="bar"><div id="ramBar"></div></div>
         <div class="sub" id="ramSub">—</div>
       </div>
       <div class="card">
-        <div class="label">Network receive</div>
+        <div class="label" data-i18n="netRx">Network receive</div>
         <div class="value" id="rxVal">—</div>
         <div class="sub" id="rxSub">—</div>
       </div>
       <div class="card">
-        <div class="label">Network send</div>
+        <div class="label" data-i18n="netTx">Network send</div>
         <div class="value" id="txVal">—</div>
         <div class="sub" id="txSub">—</div>
       </div>
       <div class="card">
-        <div class="label">Instances / pending</div>
+        <div class="label" data-i18n="instancesPending">Instances / pending</div>
         <div class="value" id="instVal">—</div>
         <div class="sub" id="instSub">—</div>
       </div>
       <div class="card">
-        <div class="label">Tunnel requests</div>
+        <div class="label" data-i18n="tunnelRequests">Tunnel requests</div>
         <div class="value" id="reqVal">—</div>
         <div class="sub" id="reqSub">—</div>
       </div>
     </div>
     <div class="card">
-      <div class="label" style="margin-bottom:.6rem">Participating Nexora servers</div>
+      <div class="label" style="margin-bottom:.6rem" data-i18n="participating">Participating Nexora servers</div>
       <div style="overflow-x:auto">
         <table>
-          <thead><tr><th>Status</th><th>Origin</th><th>Name</th><th>Pending</th><th>Last IP</th><th>Last seen</th><th>Registered</th><th>Actions</th></tr></thead>
+          <thead><tr><th data-i18n="thStatus">Status</th><th data-i18n="thOrigin">Origin</th><th data-i18n="thName">Name</th><th data-i18n="thPending">Pending</th><th data-i18n="thLastIP">Last IP</th><th data-i18n="thLastSeen">Last seen</th><th data-i18n="thRegistered">Registered</th><th data-i18n="thActions">Actions</th></tr></thead>
           <tbody id="instancesBody"></tbody>
         </table>
       </div>
@@ -358,7 +360,100 @@ button:disabled { opacity:.6; cursor:default; }
 <script>
 (function () {
   var tokenKey = 'nexora-relay-admin-token';
+  var localeKey = 'nexora-locale';
   var timer = null;
+  var lastData = null;
+  var ja = {
+    title: 'Nexora リレー管理',
+    metaDisconnected: '未接続',
+    metaLine: '{protocol} · {relay} · v{version} · 稼働 {uptime}',
+    updated: '更新 {time}',
+    loginLabel: '管理トークン',
+    loginHelp: '管理画面を開くにはリレーの admin_token を入力してください。',
+    tokenPlaceholder: '管理トークン',
+    openDashboard: '管理画面を開く',
+    cpuLoad: 'CPU 負荷',
+    ramLoad: 'RAM 負荷',
+    netRx: 'ネットワーク受信',
+    netTx: 'ネットワーク送信',
+    instancesPending: 'サーバー数 / 保留中',
+    tunnelRequests: 'トンネルリクエスト',
+    participating: '参加中の Nexora サーバー',
+    thStatus: '状態', thOrigin: 'オリジン', thName: '名前', thPending: '保留中',
+    thLastIP: '最終 IP', thLastSeen: '最終接続', thRegistered: '登録日時', thActions: '操作',
+    online: '● オンライン', offline: '○ オフライン', disabled: '⏸ 無効',
+    never: 'なし',
+    servers: '{count} サーバー', pendingRequests: '保留中のトンネルリクエスト {count} 件',
+    cpuSub: 'プロセス {process}% · {cores} コア · {goroutines} goroutines',
+    ramSub: '{used} / {total} · Go ヒープ {heap}',
+    rxSub: '受信 {rate}/s', txSub: '送信 {rate}/s',
+    tunnelSub: '成功 {proxied} · タイムアウト {timedOut} · 応答 {responses}',
+    disable: '無効化', enable: '有効化', remove: '削除',
+    confirmRemove: '{origin} をこのリレーから削除しますか？トークンは無効になります。',
+    tokenEmpty: '管理トークンを入力してください。',
+    loadFailed: '概要を読み込めませんでした: {msg}',
+    actionFailed: '操作に失敗しました: {msg}',
+    secondsAgo: '{n}秒前', minutesAgo: '{n}分前', hoursAgo: '{n}時間前', daysAgo: '{n}日前'
+  };
+  var en = {
+    title: 'Nexora Relay Admin',
+    metaDisconnected: 'Not connected',
+    metaLine: '{protocol} · {relay} · v{version} · uptime {uptime}',
+    updated: 'Updated {time}',
+    loginLabel: 'Admin token',
+    loginHelp: "Enter the relay's admin_token to open the management dashboard.",
+    tokenPlaceholder: 'Admin token',
+    openDashboard: 'Open dashboard',
+    cpuLoad: 'CPU load', ramLoad: 'RAM load', netRx: 'Network receive', netTx: 'Network send',
+    instancesPending: 'Instances / pending', tunnelRequests: 'Tunnel requests',
+    participating: 'Participating Nexora servers',
+    thStatus: 'Status', thOrigin: 'Origin', thName: 'Name', thPending: 'Pending',
+    thLastIP: 'Last IP', thLastSeen: 'Last seen', thRegistered: 'Registered', thActions: 'Actions',
+    online: '● online', offline: '○ offline', disabled: '⏸ disabled',
+    never: 'never',
+    servers: '{count} servers', pendingRequests: '{count} pending tunnel requests',
+    cpuSub: 'process {process}% · {cores} cores · {goroutines} goroutines',
+    ramSub: '{used} / {total} · Go heap {heap}',
+    rxSub: '{rate}/s received', txSub: '{rate}/s sent',
+    tunnelSub: '{proxied} proxied · {timedOut} timed out · {responses} responses',
+    disable: 'Disable', enable: 'Enable', remove: 'Remove',
+    confirmRemove: 'Remove {origin} from this relay? Its token will stop working.',
+    tokenEmpty: 'Enter the admin token.',
+    loadFailed: 'Could not load overview: {msg}',
+    actionFailed: 'Action failed: {msg}',
+    secondsAgo: '{n}s ago', minutesAgo: '{n}m ago', hoursAgo: '{n}h ago', daysAgo: '{n}d ago'
+  };
+  function detectLang() {
+    try {
+      var saved = localStorage.getItem(localeKey);
+      if (saved === 'ja' || saved === 'en') return saved;
+    } catch (e) {}
+    var nav = (navigator.language || '').toLowerCase();
+    return nav.indexOf('en') === 0 ? 'en' : 'ja';
+  }
+  var lang = detectLang();
+  function tr(key, vars) {
+    var table = lang === 'ja' ? ja : en;
+    var text = (table && table[key] !== undefined) ? table[key] : (en[key] !== undefined ? en[key] : key);
+    if (vars) {
+      Object.keys(vars).forEach(function (k) { text = text.split('{' + k + '}').join(String(vars[k])); });
+    }
+    return text;
+  }
+  function applyLanguage() {
+    document.documentElement.lang = lang;
+    document.title = tr('title');
+    var nodes = document.querySelectorAll('[data-i18n]');
+    for (var i = 0; i < nodes.length; i++) {
+      nodes[i].textContent = tr(nodes[i].getAttribute('data-i18n'));
+    }
+    var placeholders = document.querySelectorAll('[data-i18n-placeholder]');
+    for (var j = 0; j < placeholders.length; j++) {
+      placeholders[j].setAttribute('placeholder', tr(placeholders[j].getAttribute('data-i18n-placeholder')));
+    }
+    document.getElementById('langBtn').textContent = lang === 'ja' ? 'EN' : '日本語';
+    if (lastData) render(lastData);
+  }
   function fmtBytes(n) {
     if (!n) return '0 B';
     var units = ['B','KB','MB','GB','TB'];
@@ -377,12 +472,12 @@ button:disabled { opacity:.6; cursor:default; }
     return sec + 's';
   }
   function timeAgo(value) {
-    if (!value) return 'never';
+    if (!value) return tr('never');
     var diff = (Date.now() - new Date(value).getTime()) / 1000;
-    if (diff < 60) return Math.max(0, Math.floor(diff)) + 's ago';
-    if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
-    if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
-    return Math.floor(diff / 86400) + 'd ago';
+    if (diff < 60) return tr('secondsAgo', { n: Math.max(0, Math.floor(diff)) });
+    if (diff < 3600) return tr('minutesAgo', { n: Math.floor(diff / 60) });
+    if (diff < 86400) return tr('hoursAgo', { n: Math.floor(diff / 3600) });
+    return tr('daysAgo', { n: Math.floor(diff / 86400) });
   }
   function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
   function cell(text, cls) {
@@ -392,58 +487,67 @@ button:disabled { opacity:.6; cursor:default; }
     return td;
   }
   function render(data) {
+    lastData = data;
     document.getElementById('dashboard').classList.remove('hidden');
     document.getElementById('login').classList.add('hidden');
-    document.getElementById('relayMeta').textContent = data.protocol + ' · ' + data.relay + ' · v' + data.version + ' · uptime ' + elapsed(data.uptimeSeconds);
-    document.getElementById('updated').textContent = 'Updated ' + new Date().toLocaleTimeString();
+    document.getElementById('relayMeta').textContent = tr('metaLine', {
+      protocol: data.protocol, relay: data.relay, version: data.version, uptime: elapsed(data.uptimeSeconds)
+    });
+    document.getElementById('updated').textContent = tr('updated', { time: new Date().toLocaleTimeString() });
     var cpu = data.cpu || {};
     var sys = Number(cpu.systemPercent || 0);
     document.getElementById('cpuVal').textContent = sys.toFixed(1) + '%';
     document.getElementById('cpuBar').style.width = Math.min(100, sys) + '%';
-    document.getElementById('cpuSub').textContent = 'process ' + Number(cpu.processPercent || 0).toFixed(2) + '% · ' + cpu.cores + ' cores · ' + cpu.goroutines + ' goroutines';
+    document.getElementById('cpuSub').textContent = tr('cpuSub', {
+      process: Number(cpu.processPercent || 0).toFixed(2), cores: cpu.cores, goroutines: cpu.goroutines
+    });
     var mem = data.memory || {};
     var pct = Number(mem.percent || 0);
     document.getElementById('ramVal').textContent = pct.toFixed(1) + '%';
     document.getElementById('ramBar').style.width = Math.min(100, pct) + '%';
-    document.getElementById('ramSub').textContent = fmtBytes(mem.usedBytes) + ' / ' + fmtBytes(mem.totalBytes) + ' · Go heap ' + fmtBytes(mem.goAllocBytes);
+    document.getElementById('ramSub').textContent = tr('ramSub', {
+      used: fmtBytes(mem.usedBytes), total: fmtBytes(mem.totalBytes), heap: fmtBytes(mem.goAllocBytes)
+    });
     var net = data.network || {};
     document.getElementById('rxVal').textContent = fmtBytes(net.rxBytes);
-    document.getElementById('rxSub').textContent = fmtBytes(net.rxBytesPerSec) + '/s received';
+    document.getElementById('rxSub').textContent = tr('rxSub', { rate: fmtBytes(net.rxBytesPerSec) });
     document.getElementById('txVal').textContent = fmtBytes(net.txBytes);
-    document.getElementById('txSub').textContent = fmtBytes(net.txBytesPerSec) + '/s sent';
-    document.getElementById('instVal').textContent = data.instanceCount + ' servers';
-    document.getElementById('instSub').textContent = data.pending + ' pending tunnel requests';
+    document.getElementById('txSub').textContent = tr('txSub', { rate: fmtBytes(net.txBytesPerSec) });
+    document.getElementById('instVal').textContent = tr('servers', { count: data.instanceCount });
+    document.getElementById('instSub').textContent = tr('pendingRequests', { count: data.pending });
     var tunnel = data.tunnel || {};
     document.getElementById('reqVal').textContent = String(tunnel.requestsTotal || 0);
-    document.getElementById('reqSub').textContent = String(tunnel.requestsProxied || 0) + ' proxied · ' + String(tunnel.requestsTimedOut || 0) + ' timed out · ' + String(tunnel.responsesReceived || 0) + ' responses';
+    document.getElementById('reqSub').textContent = tr('tunnelSub', {
+      proxied: tunnel.requestsProxied || 0, timedOut: tunnel.requestsTimedOut || 0, responses: tunnel.responsesReceived || 0
+    });
     var body = document.getElementById('instancesBody');
     clear(body);
     (data.instances || []).forEach(function (inst) {
-      var tr = document.createElement('tr');
+      var tr_ = document.createElement('tr');
       if (inst.disabled) {
-        tr.appendChild(cell('⏸ disabled', 'offline'));
+        tr_.appendChild(cell(tr('disabled'), 'offline'));
       } else {
-        tr.appendChild(cell(inst.online ? '● online' : '○ offline', inst.online ? 'online' : 'offline'));
+        tr_.appendChild(cell(inst.online ? tr('online') : tr('offline'), inst.online ? 'online' : 'offline'));
       }
-      var originTd = document.createElement('td'); var code = document.createElement('code'); code.textContent = inst.origin; originTd.appendChild(code); tr.appendChild(originTd);
-      tr.appendChild(cell(inst.name || '—'));
-      tr.appendChild(cell(String(inst.pending || 0)));
-      tr.appendChild(cell(inst.lastClientIp || '—'));
-      tr.appendChild(cell(inst.lastSeenAt ? timeAgo(inst.lastSeenAt) : 'never'));
-      tr.appendChild(cell(new Date(inst.createdAt).toLocaleString()));
+      var originTd = document.createElement('td'); var code = document.createElement('code'); code.textContent = inst.origin; originTd.appendChild(code); tr_.appendChild(originTd);
+      tr_.appendChild(cell(inst.name || '—'));
+      tr_.appendChild(cell(String(inst.pending || 0)));
+      tr_.appendChild(cell(inst.lastClientIp || '—'));
+      tr_.appendChild(cell(inst.lastSeenAt ? timeAgo(inst.lastSeenAt) : tr('never')));
+      tr_.appendChild(cell(new Date(inst.createdAt).toLocaleString(lang === 'ja' ? 'ja-JP' : undefined)));
       var actionsTd = document.createElement('td');
       var toggleBtn = document.createElement('button');
       toggleBtn.type = 'button'; toggleBtn.className = 'small-btn';
-      toggleBtn.textContent = inst.disabled ? 'Enable' : 'Disable';
+      toggleBtn.textContent = inst.disabled ? tr('enable') : tr('disable');
       toggleBtn.addEventListener('click', function () { updateInstance(inst.id, !inst.disabled); });
       actionsTd.appendChild(toggleBtn);
       var removeBtn = document.createElement('button');
       removeBtn.type = 'button'; removeBtn.className = 'small-btn danger';
-      removeBtn.textContent = 'Remove';
+      removeBtn.textContent = tr('remove');
       removeBtn.addEventListener('click', function () { removeInstance(inst.id, inst.origin); });
       actionsTd.appendChild(removeBtn);
-      tr.appendChild(actionsTd);
-      body.appendChild(tr);
+      tr_.appendChild(actionsTd);
+      body.appendChild(tr_);
     });
   }
   async function adminAction(path, options) {
@@ -453,7 +557,7 @@ button:disabled { opacity:.6; cursor:default; }
     if (!resp.ok) {
       var message = 'HTTP ' + resp.status;
       try { var data = await resp.json(); if (data && data.error && data.error.message) message = data.error.message; } catch (e) {}
-      document.getElementById('loginError').textContent = 'Action failed: ' + message;
+      document.getElementById('loginError').textContent = tr('actionFailed', { msg: message });
       return false;
     }
     return true;
@@ -464,7 +568,7 @@ button:disabled { opacity:.6; cursor:default; }
     }
   }
   async function removeInstance(id, origin) {
-    if (!confirm('Remove ' + origin + ' from this relay? Its token will stop working.')) return;
+    if (!confirm(tr('confirmRemove', { origin: origin }))) return;
     if (await adminAction('/relay/v1/admin/instances/' + encodeURIComponent(id), { method: 'DELETE' })) {
       refresh();
     }
@@ -480,7 +584,7 @@ button:disabled { opacity:.6; cursor:default; }
       clearTimeout(timer);
       timer = setTimeout(refresh, 2000);
     } catch (err) {
-      document.getElementById('loginError').textContent = 'Could not load overview: ' + err.message;
+      document.getElementById('loginError').textContent = tr('loadFailed', { msg: err.message });
       timer = setTimeout(refresh, 5000);
     }
   }
@@ -492,15 +596,22 @@ button:disabled { opacity:.6; cursor:default; }
   function login() {
     var input = document.getElementById('tokenInput');
     var token = input.value.trim();
-    if (!token) { document.getElementById('loginError').textContent = 'Enter the admin token.'; return; }
+    if (!token) { document.getElementById('loginError').textContent = tr('tokenEmpty'); return; }
     sessionStorage.setItem(tokenKey, token);
     document.getElementById('loginError').textContent = '';
     refresh();
   }
   document.getElementById('loginBtn').addEventListener('click', login);
   document.getElementById('tokenInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') login(); });
+  document.getElementById('langBtn').addEventListener('click', function () {
+    lang = lang === 'ja' ? 'en' : 'ja';
+    try { localStorage.setItem(localeKey, lang); } catch (e) {}
+    applyLanguage();
+  });
+  applyLanguage();
   refresh();
 })();
 </script>
 </body>
-</html>`
+</html>
+`
